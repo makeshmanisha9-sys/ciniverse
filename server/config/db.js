@@ -2,28 +2,45 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let memoryServer = null;
-let dbMode = 'external';
+let dbMode = 'unconfigured';
 
 export function getDbMode() {
   return dbMode;
 }
 
 export async function connectDatabase() {
-  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cineverse';
-  const allowFallback = process.env.USE_MEMORY_DB_FALLBACK !== 'false';
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
+  const isVercel = Boolean(process.env.VERCEL);
+  const envUri = process.env.MONGODB_URI;
+
+  // On Vercel serverless, require an explicit external MongoDB URI (e.g. MongoDB Atlas).
+  // Never spawn mongodb-memory-server inside a read-only / ephemeral serverless lambda.
+  if (isVercel && !envUri) {
+    dbMode = 'unconfigured';
+    const err = new Error(
+      'MONGODB_URI is not configured in Vercel Environment Variables. Add a MongoDB Atlas URI to enable CINEVERSE persistence.'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const uri = envUri || 'mongodb://127.0.0.1:27017/cineverse';
+  const allowFallback = !isVercel && process.env.USE_MEMORY_DB_FALLBACK !== 'false';
 
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500,
+      serverSelectionTimeoutMS: isVercel ? 5000 : 2500,
     });
     dbMode = 'mongodb';
-    console.log(`[DB] Connected to MongoDB at ${uri}`);
+    console.log(`[DB] Connected to MongoDB`);
     return mongoose.connection;
   } catch (err) {
     if (!allowFallback) {
@@ -31,6 +48,7 @@ export async function connectDatabase() {
     }
 
     console.warn(`[DB] Primary MongoDB unavailable (${err.message}). Starting persistent local MongoDB fallback...`);
+    const { MongoMemoryServer } = await import('mongodb-memory-server');
     const dbPath = path.resolve(__dirname, '../data/mongodb');
     fs.mkdirSync(dbPath, { recursive: true });
 
