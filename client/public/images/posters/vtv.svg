@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#08090D"/>
+      <stop offset="50%" stop-color="#112536"/>
+      <stop offset="100%" stop-color="#08090D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#08090D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#08090D" stop-opacity="0.1"/>
+      <stop offset="65%" stop-color="#08090D" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#08090D" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#bg)"/>
+  <rect width="600" height="900" fill="url(#glow)"/>
+  <circle cx="300" cy="340" r="170" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="300" cy="340" r="120" fill="none" stroke="#F5B942" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <path d="M160 520 L300 210 L440 520 Z" fill="#38BDF8" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.22"/>
+  <rect width="600" height="900" fill="url(#fade)"/>
+  <text x="40" y="730" fill="#F5B942" font-family="Arial, sans-serif" font-size="15" letter-spacing="4">CINEVERSE ORIGINAL</text>
+  <text x="40" y="785" fill="#FFFFFF" font-family="Georgia, serif" font-weight="700" font-size="38">VINNAITHAANDI VARUVAAYAA</text>
+  <text x="40" y="828" fill="#A5A8B2" font-family="Arial, sans-serif" font-size="18">Drama • Romantic • Tamil</text>
+  <line x1="40" y1="854" x2="560" y2="854" stroke="#FFFFFF" stroke-opacity="0.15"/>
+  <text x="40" y="878" fill="#A5A8B2" font-family="Arial, sans-serif" font-size="13" letter-spacing="2">DOLBY ATMOS • 4K LASER</text>
+</svg>

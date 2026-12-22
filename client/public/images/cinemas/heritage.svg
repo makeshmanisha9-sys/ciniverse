@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+  <defs>
+    <linearGradient id="cbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#08090D"/>
+      <stop offset="60%" stop-color="#291729"/>
+      <stop offset="100%" stop-color="#181B24"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="520" fill="url(#cbg)"/>
+  <rect x="60" y="70" width="780" height="320" rx="16" fill="#08090D" fill-opacity="0.6" stroke="#F5B942" stroke-opacity="0.35"/>
+  <path d="M120 350 Q450 280 780 350" stroke="#D71935" stroke-width="5" fill="none"/>
+  <rect x="190" y="120" width="520" height="170" rx="8" fill="#11131A" stroke="#FFFFFF" stroke-opacity="0.25"/>
+  <text x="450" y="212" text-anchor="middle" fill="#F5B942" font-family="Georgia, serif" font-size="28" letter-spacing="4">CINEVERSE</text>
+  <text x="60" y="445" fill="#FFFFFF" font-family="Georgia, serif" font-size="28" font-weight="700">CINEVERSE Heritage — Sathyam District</text>
+  <text x="60" y="480" fill="#A5A8B2" font-family="Arial, sans-serif" font-size="18">Royapettah • Chennai</text>
+</svg>
