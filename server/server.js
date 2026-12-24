@@ -11,7 +11,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('[FATAL] Failed to start CINEVERSE server:', err);
-  process.exit(1);
-});
+// Only bind a persistent HTTP port outside serverless environments (local / VM / Docker)
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('[FATAL] Failed to start CINEVERSE server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;
