@@ -48,7 +48,9 @@ export async function connectDatabase() {
     }
 
     console.warn(`[DB] Primary MongoDB unavailable (${err.message}). Starting persistent local MongoDB fallback...`);
-    const { MongoMemoryServer } = await import('mongodb-memory-server');
+    // Prevent serverless bundlers (Vercel nft) from statically tracing local-only mongodb-memory-server
+    const memoryPkg = 'mongodb-memory-server';
+    const { MongoMemoryServer } = await import(/* @vite-ignore */ memoryPkg);
     const dbPath = path.resolve(__dirname, '../data/mongodb');
     fs.mkdirSync(dbPath, { recursive: true });
 
