@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { connectDatabase, getDbMode } from './config/db.js';
 import { seedDatabase } from './utils/seedData.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
@@ -75,12 +76,30 @@ export async function ensureDatabaseReady() {
   return initPromise;
 }
 
-app.get('/api/health', (req, res) => {
-  res.json({
+app.get('/api/health', async (req, res) => {
+  const dbConfigured = Boolean(process.env.MONGODB_URI) || !process.env.VERCEL;
+  let dbConnected = mongoose.connection.readyState === 1;
+  let dbError = null;
+
+  if (!dbConnected && dbConfigured) {
+    try {
+      await ensureDatabaseReady();
+      dbConnected = mongoose.connection.readyState === 1;
+    } catch (err) {
+      dbError = 'Database connection failed. Verify MONGODB_URI and network access.';
+    }
+  } else if (!dbConfigured) {
+    dbError = 'MONGODB_URI environment variable is not set.';
+  }
+
+  res.status(200).json({
     status: 'ok',
     service: 'CINEVERSE API',
+    runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
     dbMode: getDbMode(),
-    dbConfigured: Boolean(process.env.MONGODB_URI) || !process.env.VERCEL,
+    dbConfigured,
+    dbConnected,
+    ...(dbError ? { dbError } : {}),
     demoMode: true,
     razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
     googleMapsConfigured: Boolean(process.env.GOOGLE_MAPS_API_KEY),
