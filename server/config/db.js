@@ -1,87 +1,138 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import mongoose from 'mongoose';
+import { createClient } from '@supabase/supabase-js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const LOCAL_STORE_PATH = path.resolve(__dirname, '../data/local-store.json');
 
-let memoryServer = null;
+let supabase = null;
 let dbMode = 'unconfigured';
+let schemaReady = false;
+let localStore = null;
+
+export function generateId() {
+  return crypto.randomUUID();
+}
 
 export function getDbMode() {
   return dbMode;
 }
 
+export function isDbConnected() {
+  if (dbMode === 'supabase') return Boolean(supabase && schemaReady);
+  if (dbMode === 'local-dev-store') return Boolean(localStore);
+  return false;
+}
+
+export function getSupabaseClient() {
+  return supabase;
+}
+
+export function hasSupabaseConfig() {
+  const url = process.env.SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_ANON_KEY;
+  return Boolean(url && key);
+}
+
+export function getLocalTable(tableName) {
+  if (!localStore) {
+    localStore = { tables: {} };
+  }
+  if (!localStore.tables[tableName]) {
+    localStore.tables[tableName] = [];
+  }
+  return localStore.tables[tableName];
+}
+
+export function persistLocalStore() {
+  if (dbMode !== 'local-dev-store' || !localStore || process.env.VERCEL) return;
+  try {
+    fs.mkdirSync(path.dirname(LOCAL_STORE_PATH), { recursive: true });
+    fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(localStore), 'utf8');
+  } catch (err) {
+    console.warn('[DB] Unable to flush local dev store:', err.message);
+  }
+}
+
 export async function connectDatabase() {
-  if (mongoose.connection.readyState === 1) {
-    return mongoose.connection;
+  if (isDbConnected()) {
+    return { mode: dbMode, supabase };
   }
 
   const isVercel = Boolean(process.env.VERCEL);
-  const envUri = process.env.MONGODB_URI;
+  const url = process.env.SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_ANON_KEY;
 
-  // On Vercel serverless, require an explicit external MongoDB URI (e.g. MongoDB Atlas).
-  // Never spawn mongodb-memory-server inside a read-only / ephemeral serverless lambda.
-  if (isVercel && !envUri) {
+  if (url && key) {
+    supabase = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { error } = await supabase.from('cineverse_cinemas').select('id').limit(1);
+    if (error) {
+      schemaReady = false;
+      dbMode = 'error';
+      const missingTable =
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        /Could not find the table/i.test(error.message || '');
+      const err = new Error(
+        missingTable
+          ? 'Supabase schema is not initialized yet. Run supabase/schema.sql in your Supabase Dashboard SQL Editor.'
+          : `Supabase connection error: ${error.message}`
+      );
+      err.statusCode = 503;
+      throw err;
+    }
+
+    schemaReady = true;
+    dbMode = 'supabase';
+    console.log('[DB] Connected to Supabase PostgreSQL');
+    return { mode: dbMode, supabase };
+  }
+
+  if (isVercel) {
     dbMode = 'unconfigured';
     const err = new Error(
-      'MONGODB_URI is not configured in Vercel Environment Variables. Add a MongoDB Atlas URI to enable CINEVERSE persistence.'
+      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured in Vercel Environment Variables. Add them to enable CINEVERSE persistence.'
     );
     err.statusCode = 503;
     throw err;
   }
 
-  const uri = envUri || 'mongodb://127.0.0.1:27017/cineverse';
-  const allowFallback = !isVercel && process.env.USE_MEMORY_DB_FALLBACK !== 'false';
+  // Local non-serverless offline dev store fallback (zero MongoDB required locally)
+  if (process.env.USE_LOCAL_STORE_FALLBACK === 'false') {
+    dbMode = 'unconfigured';
+    const err = new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when local fallback is disabled.');
+    err.statusCode = 503;
+    throw err;
+  }
 
   try {
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: isVercel ? 5000 : 2500,
-    });
-    dbMode = 'mongodb';
-    console.log(`[DB] Connected to MongoDB`);
-    return mongoose.connection;
-  } catch (err) {
-    if (!allowFallback) {
-      throw err;
+    if (fs.existsSync(LOCAL_STORE_PATH)) {
+      localStore = JSON.parse(fs.readFileSync(LOCAL_STORE_PATH, 'utf8'));
+    } else {
+      localStore = { tables: {} };
     }
-
-    console.warn(`[DB] Primary MongoDB unavailable (${err.message}). Starting persistent local MongoDB fallback...`);
-    // Prevent serverless bundlers (Vercel nft) from statically tracing local-only mongodb-memory-server
-    const memoryPkg = 'mongodb-memory-server';
-    const { MongoMemoryServer } = await import(/* @vite-ignore */ memoryPkg);
-    const dbPath = path.resolve(__dirname, '../data/mongodb');
-    fs.mkdirSync(dbPath, { recursive: true });
-
-    try {
-      memoryServer = await MongoMemoryServer.create({
-        instance: {
-          dbName: 'cineverse',
-          dbPath,
-          storageEngine: 'wiredTiger',
-        },
-      });
-    } catch (wiredTigerErr) {
-      console.warn(`[DB] Persistent wiredTiger fallback retry with ephemeral memory server: ${wiredTigerErr.message}`);
-      memoryServer = await MongoMemoryServer.create({
-        instance: {
-          dbName: 'cineverse',
-        },
-      });
-    }
-
-    const memUri = memoryServer.getUri();
-    await mongoose.connect(memUri);
-    dbMode = 'local-fallback';
-    console.log(`[DB] Connected to local MongoDB fallback (${memUri})`);
-    return mongoose.connection;
+  } catch {
+    localStore = { tables: {} };
   }
+  dbMode = 'local-dev-store';
+  console.log('[DB] SUPABASE_URL not set; using local JSON dev store fallback (server/data/local-store.json)');
+  return { mode: dbMode, supabase: null };
 }
 
 export async function disconnectDatabase() {
-  await mongoose.disconnect();
-  if (memoryServer) {
-    await memoryServer.stop();
-  }
+  supabase = null;
+  schemaReady = false;
+  dbMode = 'unconfigured';
 }

@@ -4,7 +4,9 @@ import http from 'node:http';
 
 // Simulate Vercel serverless environment variables BEFORE importing handler
 process.env.VERCEL = '1';
-delete process.env.MONGODB_URI;
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+delete process.env.SUPABASE_ANON_KEY;
 
 const { default: handler } = await import('../../api/index.js');
 
@@ -35,23 +37,24 @@ async function invokeHandler(method, urlPath, { headers = {}, body = null } = {}
   }
 }
 
-test('GET /api/health returns 200 JSON cleanly under VERCEL=1 without crashing when MONGODB_URI is missing', async () => {
+test('GET /api/health returns 200 JSON cleanly under VERCEL=1 without crashing when SUPABASE_URL is missing', async () => {
   const res = await invokeHandler('GET', '/api/health');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') || '', /application\/json/);
   assert.equal(res.json.status, 'ok');
   assert.equal(res.json.runtime, 'vercel-serverless');
+  assert.equal(res.json.dbProvider, 'supabase');
   assert.equal(res.json.dbConfigured, false);
   assert.equal(res.json.dbConnected, false);
   assert.equal(res.json.dbMode, 'unconfigured');
   assert.ok(res.json.dbError);
 });
 
-test('DB-dependent route /api/movies returns clean 503 JSON instead of 500 FUNCTION_INVOCATION_FAILED when MONGODB_URI is unset', async () => {
+test('DB-dependent route /api/movies returns clean 503 JSON instead of 500 FUNCTION_INVOCATION_FAILED when SUPABASE_URL is unset', async () => {
   const res = await invokeHandler('GET', '/api/movies');
   assert.equal(res.status, 503);
   assert.match(res.headers.get('content-type') || '', /application\/json/);
-  assert.match(res.json.message, /MONGODB_URI/i);
+  assert.match(res.json.message, /SUPABASE_URL/i);
 });
 
 test('Unknown route under serverless handler returns clean JSON response without crashing', async () => {

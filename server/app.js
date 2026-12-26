@@ -3,8 +3,12 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import mongoose from 'mongoose';
-import { connectDatabase, getDbMode } from './config/db.js';
+import {
+  connectDatabase,
+  getDbMode,
+  hasSupabaseConfig,
+  isDbConnected,
+} from './config/db.js';
 import { seedDatabase } from './utils/seedData.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -77,25 +81,29 @@ export async function ensureDatabaseReady() {
 }
 
 app.get('/api/health', async (req, res) => {
-  const dbConfigured = Boolean(process.env.MONGODB_URI) || !process.env.VERCEL;
-  let dbConnected = mongoose.connection.readyState === 1;
+  const dbConfigured = hasSupabaseConfig() || !process.env.VERCEL;
+  let dbConnected = isDbConnected();
   let dbError = null;
 
   if (!dbConnected && dbConfigured) {
     try {
       await ensureDatabaseReady();
-      dbConnected = mongoose.connection.readyState === 1;
+      dbConnected = isDbConnected();
     } catch (err) {
-      dbError = 'Database connection failed. Verify MONGODB_URI and network access.';
+      dbError =
+        err.message ||
+        'Supabase database connection failed. Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.';
     }
   } else if (!dbConfigured) {
-    dbError = 'MONGODB_URI environment variable is not set.';
+    dbError =
+      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are not set.';
   }
 
   res.status(200).json({
     status: 'ok',
     service: 'CINEVERSE API',
     runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
+    dbProvider: 'supabase',
     dbMode: getDbMode(),
     dbConfigured,
     dbConnected,

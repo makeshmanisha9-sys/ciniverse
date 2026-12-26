@@ -9,6 +9,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { calculateSessionTotals } from '../utils/pricing.js';
+import { getDbMode, getSupabaseClient } from '../config/db.js';
 import {
   getSmartSeatRecommendations,
   invalidateRecommendationCache,
@@ -55,45 +56,65 @@ router.post(
     const now = new Date();
     const expiresAt = new Date(now.getTime() + HOLD_MINUTES * 60 * 1000);
 
-    // Clear expired holds and any previous holds owned by this exact sessionId first
-    await Show.updateOne(
-      { _id: show._id },
-      {
-        $pull: {
-          'inventory.heldSeats': {
-            $or: [{ expiresAt: { $lte: now } }, { sessionId }],
-          },
-        },
+    let updatedShow = null;
+    if (getDbMode() === 'supabase') {
+      const { data: rpcRes, error: rpcErr } = await getSupabaseClient().rpc(
+        'cineverse_hold_seats_atomic',
+        {
+          p_show_id: String(show._id),
+          p_seats: uniqueSeats,
+          p_session_id: sessionId,
+          p_user_id: req.user?._id ? String(req.user._id) : '',
+          p_expires_at: expiresAt.toISOString(),
+        }
+      );
+      if (rpcErr) {
+        throw new Error(`[Supabase RPC hold_seats] ${rpcErr.message}`);
       }
-    );
+      if (rpcRes?.ok) {
+        updatedShow = rpcRes.show;
+      }
+    } else {
+      // Clear expired holds and any previous holds owned by this exact sessionId first
+      await Show.updateOne(
+        { _id: show._id },
+        {
+          $pull: {
+            'inventory.heldSeats': {
+              $or: [{ expiresAt: { $lte: now } }, { sessionId }],
+            },
+          },
+        }
+      );
 
-    const newHolds = uniqueSeats.map((seatId) => ({
-      seatId,
-      sessionId,
-      userId: req.user?._id || null,
-      expiresAt,
-    }));
+      const newHolds = uniqueSeats.map((seatId) => ({
+        seatId,
+        sessionId,
+        userId: req.user?._id || null,
+        expiresAt,
+      }));
 
-    // Atomic check-and-hold preventing concurrent double-holds or double-booking
-    const updatedShow = await Show.findOneAndUpdate(
-      {
-        _id: show._id,
-        'inventory.bookedSeats': { $nin: uniqueSeats },
-        'inventory.unavailableSeats': { $nin: uniqueSeats },
-        'inventory.heldSeats': {
-          $not: {
-            $elemMatch: {
-              seatId: { $in: uniqueSeats },
-              expiresAt: { $gt: now },
+      // Atomic check-and-hold preventing concurrent double-holds or double-booking
+      updatedShow = await Show.findOneAndUpdate(
+        {
+          _id: show._id,
+          'inventory.bookedSeats': { $nin: uniqueSeats },
+          'inventory.unavailableSeats': { $nin: uniqueSeats },
+          'inventory.heldSeats': {
+            $not: {
+              $elemMatch: {
+                seatId: { $in: uniqueSeats },
+                expiresAt: { $gt: now },
+              },
             },
           },
         },
-      },
-      {
-        $push: { 'inventory.heldSeats': { $each: newHolds } },
-      },
-      { new: true }
-    );
+        {
+          $push: { 'inventory.heldSeats': { $each: newHolds } },
+        },
+        { new: true }
+      );
+    }
 
     if (!updatedShow) {
       return res.status(409).json({

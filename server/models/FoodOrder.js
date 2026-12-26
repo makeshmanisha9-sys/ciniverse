@@ -1,28 +1,27 @@
-import mongoose from 'mongoose';
+import { createSupabaseModel } from '../db/SupabaseModel.js';
 
-const foodOrderSchema = new mongoose.Schema(
-  {
-    bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
-    bookingSessionId: { type: String, required: true, index: true },
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-    products: [
-      {
-        productId: { type: mongoose.Schema.Types.ObjectId, ref: 'FoodProduct' },
-        name: String,
-        size: String,
-        quantity: Number,
-        unitPrice: Number,
-      },
-    ],
-    total: { type: Number, required: true },
-    pickupCode: { type: String, default: '' },
-    status: {
-      type: String,
-      enum: ['in_session', 'confirmed', 'preparing', 'ready', 'picked_up', 'cancelled'],
-      default: 'in_session',
-    },
+const FoodOrder = createSupabaseModel({
+  name: 'FoodOrder',
+  table: 'cineverse_food_orders',
+  refs: {
+    bookingId: 'Booking',
+    userId: 'User',
+    'products.productId': 'FoodProduct',
   },
-  { timestamps: true }
-);
+  extractRow: (doc) => ({
+    booking_session_id: doc.bookingSessionId || null,
+    booking_id: doc.bookingId ? String(doc.bookingId) : null,
+    user_id: doc.userId ? String(doc.userId) : null,
+    status: doc.status || 'in_session',
+  }),
+  applyDefaults: (doc) => ({
+    bookingId: null,
+    userId: null,
+    products: [],
+    pickupCode: '',
+    status: 'in_session',
+    ...doc,
+  }),
+});
 
-export default mongoose.model('FoodOrder', foodOrderSchema);
+export default FoodOrder;

@@ -14,6 +14,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { calculateSessionTotals } from '../utils/pricing.js';
 import { invalidateRecommendationCache } from '../controllers/smartSeatRecommendationController.js';
+import { getDbMode, getSupabaseClient } from '../config/db.js';
 
 const router = express.Router();
 
@@ -191,17 +192,35 @@ router.post(
     }
 
     // Atomically lock seats as booked on the Show
-    const updatedShow = await Show.findOneAndUpdate(
-      {
-        _id: session.showId,
-        'inventory.bookedSeats': { $nin: session.seats },
-      },
-      {
-        $addToSet: { 'inventory.bookedSeats': { $each: session.seats } },
-        $pull: { 'inventory.heldSeats': { sessionId: session.sessionId } },
-      },
-      { new: true }
-    );
+    let updatedShow = null;
+    if (getDbMode() === 'supabase') {
+      const { data: rpcRes, error: rpcErr } = await getSupabaseClient().rpc(
+        'cineverse_confirm_seats_atomic',
+        {
+          p_show_id: String(session.showId),
+          p_seats: session.seats,
+          p_session_id: session.sessionId,
+        }
+      );
+      if (rpcErr) {
+        throw new Error(`[Supabase RPC confirm_seats] ${rpcErr.message}`);
+      }
+      if (rpcRes?.ok) {
+        updatedShow = rpcRes.show;
+      }
+    } else {
+      updatedShow = await Show.findOneAndUpdate(
+        {
+          _id: session.showId,
+          'inventory.bookedSeats': { $nin: session.seats },
+        },
+        {
+          $addToSet: { 'inventory.bookedSeats': { $each: session.seats } },
+          $pull: { 'inventory.heldSeats': { sessionId: session.sessionId } },
+        },
+        { new: true }
+      );
+    }
 
     if (!updatedShow) {
       return res.status(409).json({

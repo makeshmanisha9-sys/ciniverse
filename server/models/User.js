@@ -1,62 +1,27 @@
-import mongoose from 'mongoose';
+import { createSupabaseModel } from '../db/SupabaseModel.js';
 
-const userSchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-      minlength: 2,
-      maxlength: 80,
-    },
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-      index: true,
-    },
-    passwordHash: {
-      type: String,
-      default: null,
-    },
-    authenticationProviderId: {
-      type: String,
-      default: null,
-    },
-    authProvider: {
-      type: String,
-      enum: ['local', 'google'],
-      default: 'local',
-    },
-    role: {
-      type: String,
-      enum: ['user', 'admin'],
-      default: 'user',
-    },
-    profileImage: {
-      type: String,
-      default: '',
-    },
-    phone: {
-      type: String,
-      default: '',
-    },
-    preferredCity: {
-      type: String,
-      default: 'Chennai',
-    },
-    favorites: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Movie',
-      },
-    ],
+const User = createSupabaseModel({
+  name: 'User',
+  table: 'cineverse_users',
+  refs: {
+    favorites: 'Movie',
   },
-  {
-    timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' },
-  }
-);
+  extractRow: (doc) => ({
+    email: doc.email ? String(doc.email).toLowerCase().trim() : null,
+  }),
+  applyDefaults: (doc) => ({
+    passwordHash: null,
+    authenticationProviderId: null,
+    authProvider: 'local',
+    role: 'user',
+    profileImage: '',
+    phone: '',
+    preferredCity: 'Chennai',
+    favorites: [],
+    ...doc,
+    name: doc.name ? String(doc.name).trim() : doc.name,
+    email: doc.email ? String(doc.email).toLowerCase().trim() : doc.email,
+  }),
+});
 
-export default mongoose.model('User', userSchema);
+export default User;

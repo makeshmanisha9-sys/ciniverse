@@ -1,44 +1,27 @@
-import mongoose from 'mongoose';
+import { createSupabaseModel } from '../db/SupabaseModel.js';
 
-const sizeOptionSchema = new mongoose.Schema(
-  {
-    label: { type: String, required: true },
-    priceDelta: { type: Number, default: 0 },
-  },
-  { _id: false }
-);
+const FoodProduct = createSupabaseModel({
+  name: 'FoodProduct',
+  table: 'cineverse_food_products',
+  extractRow: (doc) => ({
+    name: doc.name || '',
+    category: doc.category || 'Snacks',
+    availability: doc.availability !== false,
+  }),
+  applyDefaults: (doc) => ({
+    image: '',
+    sizes: [
+      { label: 'Regular', priceDelta: 0 },
+      { label: 'Large', priceDelta: 60 },
+    ],
+    availability: true,
+    stock: 100,
+    animType: 'snack',
+    isVeg: true,
+    calories: 280,
+    isDemo: true,
+    ...doc,
+  }),
+});
 
-const foodProductSchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true, trim: true },
-    category: {
-      type: String,
-      enum: ['Popcorn', 'Combos', 'Pizza', 'Burgers', 'Snacks', 'Beverages', 'Desserts'],
-      required: true,
-      index: true,
-    },
-    description: { type: String, required: true },
-    image: { type: String, default: '' },
-    price: { type: Number, required: true, min: 0 },
-    sizes: {
-      type: [sizeOptionSchema],
-      default: [
-        { label: 'Regular', priceDelta: 0 },
-        { label: 'Large', priceDelta: 60 },
-      ],
-    },
-    availability: { type: Boolean, default: true },
-    stock: { type: Number, default: 100, min: 0 },
-    animType: {
-      type: String,
-      enum: ['popcorn', 'beverage', 'pizza', 'burger', 'snack', 'dessert'],
-      default: 'snack',
-    },
-    isVeg: { type: Boolean, default: true },
-    calories: { type: Number, default: 280 },
-    isDemo: { type: Boolean, default: true },
-  },
-  { timestamps: true }
-);
-
-export default mongoose.model('FoodProduct', foodProductSchema);
+export default FoodProduct;

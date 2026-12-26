@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
+import crypto from 'node:crypto';
 import {
   computeSeatRecommendations,
   invalidateRecommendationCache,
@@ -52,9 +52,9 @@ function buildTestSeats({
 
 function makeShow({ bookedSeats = [], unavailableSeats = [], heldSeats = [], pricing = {} } = {}) {
   return {
-    _id: new mongoose.Types.ObjectId(),
-    movieId: new mongoose.Types.ObjectId(),
-    cinemaId: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
+    movieId: crypto.randomUUID(),
+    cinemaId: crypto.randomUUID(),
     ticketPricing: {
       standard: 180,
       premium: 260,
@@ -88,7 +88,7 @@ const CALIBRATED_AUDIO = {
 
 test('1. Small auditorium dynamically evaluates optimal view & pairs', () => {
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     name: 'Small Indie Screen',
     rows: 5,
     seatsPerRow: 8,
@@ -120,7 +120,7 @@ test('1. Small auditorium dynamically evaluates optimal view & pairs', () => {
 
 test('2. Large auditorium scales geometry and maintains high performance', () => {
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     name: 'Large IMAX Grand',
     rows: 16,
     seatsPerRow: 22,
@@ -150,7 +150,7 @@ test('2. Large auditorium scales geometry and maintains high performance', () =>
 
 test('3. Asymmetrical seating & angled screen orientation shifts best centre dynamically', () => {
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     name: 'Asymmetrical Boutique',
     rows: 6,
     seatsPerRow: 10,
@@ -184,7 +184,7 @@ test('3. Asymmetrical seating & angled screen orientation shifts best centre dyn
 
 test('4. Missing audio calibration data never fabricates measured AudioScore', () => {
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     rows: 8,
     seatsPerRow: 12,
     seats: buildTestSeats({ rows: 8, seatsPerRow: 12 }),
@@ -208,7 +208,7 @@ test('5. Sold-out middle seats never get recommended and picks shift cleanly', (
   for (const r of ['D', 'E', 'F']) {
     for (let n = 4; n <= 9; n++) soldMiddle.push(`${r}${n}`);
   }
-  const screen = { _id: new mongoose.Types.ObjectId(), rows: 8, seatsPerRow: 12, seats };
+  const screen = { _id: crypto.randomUUID(), rows: 8, seatsPerRow: 12, seats };
   const show = makeShow({ bookedSeats: soldMiddle });
   const res = computeSeatRecommendations({ screen, show, audioProfile: CALIBRATED_AUDIO });
 
@@ -229,7 +229,7 @@ test('6. Only two adjacent seats remaining (with extra isolated single seats) is
   const keep = new Set(['A1', 'C3', 'C4', 'D6']);
   const bookedSeats = seats.map((s) => s.seatId).filter((id) => !keep.has(id));
 
-  const screen = { _id: new mongoose.Types.ObjectId(), rows: 4, seatsPerRow: 6, seats };
+  const screen = { _id: crypto.randomUUID(), rows: 4, seatsPerRow: 6, seats };
   const show = makeShow({ bookedSeats });
   const res = computeSeatRecommendations({ screen, show });
 
@@ -244,7 +244,7 @@ test('7. Different seat categories and prices drive Best Value dynamically', () 
     seatsPerRow: 12,
     categories: (r) => (r >= 6 ? 'recliner' : r >= 4 ? 'premium' : 'standard'),
   });
-  const screen = { _id: new mongoose.Types.ObjectId(), rows: 8, seatsPerRow: 12, seats };
+  const screen = { _id: crypto.randomUUID(), rows: 8, seatsPerRow: 12, seats };
   // Make recliner costly (650) vs comfortable mid-standard D6/D7 (150)
   const show = makeShow({
     pricing: { standard: 150, premium: 320, recliner: 650, accessible: 150 },
@@ -260,7 +260,7 @@ test('7. Different seat categories and prices drive Best Value dynamically', () 
 test('8 & 9. Seats near the screen vs seats at the far back score lower than optimal viewing zone', () => {
   const seats = buildTestSeats({ rows: 14, seatsPerRow: 16 });
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     rows: 14,
     seatsPerRow: 16,
     seats,
@@ -293,20 +293,20 @@ test('8 & 9. Seats near the screen vs seats at the far back score lower than opt
 
 test('10. Multiple customers selecting overlapping seats simultaneously cannot double-reserve', async () => {
   const seats = buildTestSeats({ rows: 4, seatsPerRow: 6 });
-  const showId = new mongoose.Types.ObjectId();
+  const showId = crypto.randomUUID();
   const screen = {
-    _id: new mongoose.Types.ObjectId(),
+    _id: crypto.randomUUID(),
     name: 'Concurrency Test Screen',
     rows: 4,
     seatsPerRow: 6,
     seats,
   };
 
-  // Simulate atomic single-writer Mongo conditional lock matching seatRoutes.js findOneAndUpdate filter
+  // Simulate atomic single-writer conditional lock matching seatRoutes.js / Supabase RPC guard
   const showState = {
     _id: showId,
-    movieId: new mongoose.Types.ObjectId(),
-    cinemaId: new mongoose.Types.ObjectId(),
+    movieId: crypto.randomUUID(),
+    cinemaId: crypto.randomUUID(),
     ticketPricing: { standard: 190, premium: 260, recliner: 420, accessible: 190 },
     inventory: {
       totalSeats: seats.length,
@@ -339,9 +339,9 @@ test('10. Multiple customers selecting overlapping seats simultaneously cannot d
     return true;
   };
 
-  // Verify the real Mongoose Show model filter structure matches the atomic guard
-  assert.ok(Show.schema.path('inventory.heldSeats'));
-  assert.ok(Show.schema.path('inventory.bookedSeats'));
+  // Verify the real Supabase Show model table and atomic update handler exist
+  assert.equal(Show.table, 'cineverse_shows');
+  assert.equal(typeof Show.findOneAndUpdate, 'function');
 
   const [resA, resB] = await Promise.all([
     atomicHoldSeat('sess_customer_A', ['C3', 'C4']),

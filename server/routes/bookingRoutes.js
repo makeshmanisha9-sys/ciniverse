@@ -1,5 +1,4 @@
 import express from 'express';
-import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Show from '../models/Show.js';
 import FoodOrder from '../models/FoodOrder.js';
@@ -42,7 +41,7 @@ router.get(
   '/:id',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const query = mongoose.Types.ObjectId.isValid(req.params.id)
+    const query = !/^CV-/i.test(req.params.id)
       ? { _id: req.params.id }
       : { bookingReference: req.params.id };
 
