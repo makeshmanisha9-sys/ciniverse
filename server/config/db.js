@@ -39,13 +39,38 @@ function normalizeSupabaseUrl(rawUrl) {
     .replace(/\/+$/, '');
 }
 
-export function hasSupabaseConfig() {
-  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
-  const key =
+export function getSupabaseConfigStatus() {
+  const hasUrl = Boolean(normalizeSupabaseUrl(process.env.SUPABASE_URL));
+  const hasKey = Boolean(
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_ANON_KEY;
-  return Boolean(url && key);
+      process.env.SUPABASE_SECRET_KEY ||
+      process.env.SUPABASE_ANON_KEY
+  );
+  return {
+    hasUrl,
+    hasKey,
+    configured: hasUrl && hasKey,
+    vercelEnv: process.env.VERCEL_ENV || null,
+  };
+}
+
+export function getSupabaseConfigError() {
+  const { hasUrl, hasKey, vercelEnv } = getSupabaseConfigStatus();
+  const envSuffix = vercelEnv ? ` (Vercel env: ${vercelEnv})` : '';
+  if (!hasUrl && !hasKey) {
+    return `Both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY) are missing in Vercel Environment Variables${envSuffix}. Add both for Production & Preview and Redeploy.`;
+  }
+  if (!hasUrl) {
+    return `SUPABASE_URL is missing in Vercel Environment Variables${envSuffix} (key is present). Add SUPABASE_URL and Redeploy.`;
+  }
+  if (!hasKey) {
+    return `SUPABASE_URL is configured, but SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY is missing in Vercel Environment Variables${envSuffix}. Add it and Redeploy.`;
+  }
+  return null;
+}
+
+export function hasSupabaseConfig() {
+  return getSupabaseConfigStatus().configured;
 }
 
 export function getLocalTable(tableName) {
@@ -111,7 +136,8 @@ export async function connectDatabase() {
   if (isVercel) {
     dbMode = 'unconfigured';
     const err = new Error(
-      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured in Vercel Environment Variables. Add them to enable CINEVERSE persistence.'
+      getSupabaseConfigError() ||
+        'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured in Vercel Environment Variables.'
     );
     err.statusCode = 503;
     throw err;

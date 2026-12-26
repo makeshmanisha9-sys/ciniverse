@@ -6,6 +6,8 @@ import rateLimit from 'express-rate-limit';
 import {
   connectDatabase,
   getDbMode,
+  getSupabaseConfigError,
+  getSupabaseConfigStatus,
   hasSupabaseConfig,
   isDbConnected,
 } from './config/db.js';
@@ -81,6 +83,7 @@ export async function ensureDatabaseReady() {
 }
 
 app.get('/api/health', async (req, res) => {
+  const supaStatus = getSupabaseConfigStatus();
   const dbConfigured = hasSupabaseConfig() || !process.env.VERCEL;
   let dbConnected = isDbConnected();
   let dbError = null;
@@ -95,17 +98,19 @@ app.get('/api/health', async (req, res) => {
         'Supabase database connection failed. Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.';
     }
   } else if (!dbConfigured) {
-    dbError =
-      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are not set.';
+    dbError = getSupabaseConfigError();
   }
 
   res.status(200).json({
     status: 'ok',
     service: 'CINEVERSE API',
     runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
+    vercelEnv: supaStatus.vercelEnv,
     dbProvider: 'supabase',
     dbMode: getDbMode(),
     dbConfigured,
+    hasSupabaseUrl: supaStatus.hasUrl,
+    hasSupabaseKey: supaStatus.hasKey,
     dbConnected,
     ...(dbError ? { dbError } : {}),
     demoMode: true,
