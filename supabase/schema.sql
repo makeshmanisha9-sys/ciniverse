@@ -1,7 +1,7 @@
--- ============================================================================
--- CINEVERSE Supabase PostgreSQL Schema & Atomic Seat Reservation RPCs
--- Run once in Supabase Dashboard -> SQL Editor
--- ============================================================================
+/*
+ * CINEVERSE Supabase PostgreSQL Schema & Atomic Seat Reservation RPCs
+ * Run once in Supabase Dashboard -> SQL Editor
+ */
 
 CREATE TABLE IF NOT EXISTS public.cineverse_users (
   id TEXT PRIMARY KEY,
@@ -129,9 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_cv_shows_lookup ON public.cineverse_shows(movie_i
 CREATE INDEX IF NOT EXISTS idx_cv_bookings_user ON public.cineverse_bookings(user_id);
 CREATE INDEX IF NOT EXISTS idx_cv_food_category ON public.cineverse_food_products(category);
 
--- ============================================================================
--- Atomic Seat Hold RPC (Row-Level FOR UPDATE Locking prevents double holds)
--- ============================================================================
+/* Atomic Seat Hold RPC (Row-Level FOR UPDATE Locking prevents double holds) */
 CREATE OR REPLACE FUNCTION public.cineverse_hold_seats_atomic(
   p_show_id TEXT,
   p_seats TEXT[],
@@ -223,9 +221,7 @@ BEGIN
 END;
 $$;
 
--- ============================================================================
--- Atomic Seat Booking Confirmation RPC (Row-Level FOR UPDATE Locking)
--- ============================================================================
+/* Atomic Seat Booking Confirmation RPC (Row-Level FOR UPDATE Locking) */
 CREATE OR REPLACE FUNCTION public.cineverse_confirm_seats_atomic(
   p_show_id TEXT,
   p_seats TEXT[],
