@@ -31,8 +31,16 @@ export function getSupabaseClient() {
   return supabase;
 }
 
+function normalizeSupabaseUrl(rawUrl) {
+  if (!rawUrl) return '';
+  return String(rawUrl)
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
 export function hasSupabaseConfig() {
-  const url = process.env.SUPABASE_URL;
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SECRET_KEY ||
@@ -66,7 +74,7 @@ export async function connectDatabase() {
   }
 
   const isVercel = Boolean(process.env.VERCEL);
-  const url = process.env.SUPABASE_URL;
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SECRET_KEY ||
