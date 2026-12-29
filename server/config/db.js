@@ -42,9 +42,7 @@ function normalizeSupabaseUrl(rawUrl) {
 export function getSupabaseConfigStatus() {
   const hasUrl = Boolean(normalizeSupabaseUrl(process.env.SUPABASE_URL));
   const hasKey = Boolean(
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.SUPABASE_SECRET_KEY ||
-      process.env.SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
   );
   return {
     hasUrl,
@@ -101,14 +99,19 @@ export async function connectDatabase() {
   const isVercel = Boolean(process.env.VERCEL);
   const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_ANON_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
 
   if (url && key) {
-    supabase = createClient(url, key, {
+    const clientOptions = {
       auth: { persistSession: false, autoRefreshToken: false },
-    });
+    };
+    if (typeof globalThis.WebSocket === 'undefined') {
+      clientOptions.realtime = {
+        transport: class NoopWebSocket {},
+      };
+    }
+
+    supabase = createClient(url, key, clientOptions);
 
     const { error } = await supabase.from('cineverse_cinemas').select('id').limit(1);
     if (error) {
@@ -118,10 +121,14 @@ export async function connectDatabase() {
         error.code === '42P01' ||
         error.code === 'PGRST205' ||
         /Could not find the table/i.test(error.message || '');
+      const permissionDenied =
+        error.code === '42501' || /permission denied/i.test(error.message || '');
       const err = new Error(
         missingTable
           ? 'Supabase schema is not initialized yet. Run supabase/schema.sql in your Supabase Dashboard SQL Editor.'
-          : `Supabase connection error: ${error.message}`
+          : permissionDenied
+            ? `Supabase permission error (${error.message}). Run supabase/fix_permissions_and_rls.sql in your Supabase Dashboard SQL Editor to grant service_role privileges and enable RLS policies.`
+            : `Supabase connection error: ${error.message}`
       );
       err.statusCode = 503;
       throw err;

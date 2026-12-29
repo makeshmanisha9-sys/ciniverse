@@ -71,3 +71,17 @@ test('trust proxy + express-rate-limit handles X-Forwarded-For cleanly without E
   assert.equal(res.status, 200);
   assert.equal(res.json.status, 'ok');
 });
+
+test('SUPABASE_ANON_KEY alone is never accepted for privileged backend DB queries', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-key-only';
+  try {
+    const res = await invokeHandler('GET', '/api/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.json.dbConfigured, false);
+    assert.equal(res.json.hasSupabaseKey, false);
+  } finally {
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_ANON_KEY;
+  }
+});
